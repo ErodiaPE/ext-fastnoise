@@ -1,0 +1,5 @@
+ARG_ENABLE("fastnoise", "Enable fastnoise support", "no");
+
+if (PHP_FASTNOISE != "no") {
+	EXTENSION("fastnoise", "fastnoise.cpp", PHP_FASTNOISE_SHARED, "/std:c++17 /permissive- /EHsc /fp:precise");
+}
