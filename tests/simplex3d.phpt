@@ -18,9 +18,14 @@ foreach([
 	array_walk_recursive($noise, function($v) use (&$flat) : void{ $flat[] = (float) $v; });
 	echo count($noise), " ", count($noise[0]), " ", count($noise[0][0]), " ", md5(pack("e*", ...$flat)), "\n";
 }
-foreach([[[], 1], [$permutations, 0]] as [$p, $rate]){
+foreach([
+	[[], 1, 1, 16],
+	[$permutations, 0, 1, 16],
+	[$permutations, 4, 65, 16],
+	[$permutations, 1, 1, 512],
+] as [$p, $rate, $octaves, $size]){
 	try{
-		fastnoise_simplex3d($p, 0, 0, 0, 1, 1, 1, 16, 16, 16, $rate, 4, 4, 0, 0, 0);
+		fastnoise_simplex3d($p, 0, 0, 0, $octaves, 1, 1, $size, $size, $size, $rate, $rate, $rate, 0, 0, 0);
 	}catch(ValueError $e){
 		echo $e->getMessage(), "\n";
 	}
@@ -31,3 +36,5 @@ foreach([[[], 1], [$permutations, 0]] as [$p, $rate]){
 17 17 65 45de793eaf4bedb220dea19ee690c79e
 fastnoise_simplex3d(): Argument #1 ($permutations) must contain 512 integers between 0 and 255
 fastnoise_simplex3d(): Argument #11 ($xSamplingRate) must be positive and divide the size
+fastnoise_simplex3d(): Argument #5 ($octaves) must be between 1 and 64
+Noise sample grid is too large

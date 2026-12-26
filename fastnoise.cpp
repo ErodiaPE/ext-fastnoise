@@ -5,8 +5,14 @@
 #include "config.h"
 #endif
 
+#ifdef _MSC_VER
+#pragma fp_contract(off)
+#endif
+
 #include <array>
 #include <cstdint>
+#include <new>
+#include <stdexcept>
 #include <vector>
 
 extern "C" {
@@ -50,7 +56,7 @@ struct Simplex {
 		const zend_long i = zend_dval_to_lval(x + s);
 		const zend_long j = zend_dval_to_lval(y + s);
 		const zend_long k = zend_dval_to_lval(z + s);
-		const double t = static_cast<double>(i + j + k) * G3;
+		const double t = (static_cast<double>(i) + static_cast<double>(j) + static_cast<double>(k)) * G3;
 		const double x0 = x - (static_cast<double>(i) - t);
 		const double y0 = y - (static_cast<double>(j) - t);
 		const double z0 = z - (static_cast<double>(k) - t);
@@ -97,6 +103,9 @@ struct Simplex {
 			max += amp;
 			freq *= 2;
 			amp *= persistence;
+		}
+		if (max == 0.0) {
+			throw std::domain_error("Division by zero");
 		}
 		return result / max;
 	}
@@ -154,8 +163,8 @@ PHP_FUNCTION(fastnoise_simplex3d) {
 		}
 		simplex.perm[i] = static_cast<uint8_t>(Z_LVAL_P(value));
 	}
-	if (simplex.octaves < 1) {
-		zend_argument_value_error(5, "must be at least 1");
+	if (simplex.octaves < 1 || simplex.octaves > 64) {
+		zend_argument_value_error(5, "must be between 1 and 64");
 		RETURN_THROWS();
 	}
 	for (int axis = 0; axis < 3; ++axis) {
@@ -172,17 +181,38 @@ PHP_FUNCTION(fastnoise_simplex3d) {
 	const zend_long xSize = size[0], ySize = size[1], zSize = size[2];
 	const zend_long xRate = rate[0], yRate = rate[1], zRate = rate[2];
 	const zend_long xCorners = xSize / xRate + 1, yCorners = ySize / yRate + 1, zCorners = zSize / zRate + 1;
-	std::vector<double> samples(static_cast<size_t>(xCorners * yCorners * zCorners));
-	const auto at = [&](zend_long cx, zend_long cz, zend_long cy) -> double & {
-		return samples[static_cast<size_t>((cx * zCorners + cz) * yCorners + cy)];
-	};
-	for (zend_long cx = 0; cx < xCorners; ++cx) {
-		for (zend_long cz = 0; cz < zCorners; ++cz) {
-			for (zend_long cy = 0; cy < yCorners; ++cy) {
-				at(cx, cz, cy) = simplex.sample(static_cast<double>(x + cx * xRate), static_cast<double>(y + cy * yRate), static_cast<double>(z + cz * zRate));
+	const uint64_t totalCorners = static_cast<uint64_t>(xCorners) * static_cast<uint64_t>(yCorners) * static_cast<uint64_t>(zCorners);
+	if (totalCorners > 16777216ULL) {
+		zend_value_error("Noise sample grid is too large");
+		RETURN_THROWS();
+	}
+	std::vector<double> samples;
+	try {
+		samples.resize(static_cast<size_t>(totalCorners));
+		const auto at = [&](zend_long cx, zend_long cz, zend_long cy) -> double & {
+			return samples[static_cast<size_t>((cx * zCorners + cz) * yCorners + cy)];
+		};
+		for (zend_long cx = 0; cx < xCorners; ++cx) {
+			for (zend_long cz = 0; cz < zCorners; ++cz) {
+				for (zend_long cy = 0; cy < yCorners; ++cy) {
+					at(cx, cz, cy) = simplex.sample(
+						static_cast<double>(x) + static_cast<double>(cx * xRate),
+						static_cast<double>(y) + static_cast<double>(cy * yRate),
+						static_cast<double>(z) + static_cast<double>(cz * zRate)
+					);
+				}
 			}
 		}
+	} catch (const std::domain_error &e) {
+		zend_throw_exception(zend_ce_division_by_zero_error, e.what(), 0);
+		RETURN_THROWS();
+	} catch (const std::bad_alloc &) {
+		zend_throw_error(nullptr, "Out of memory");
+		RETURN_THROWS();
 	}
+	const auto at = [&](zend_long cx, zend_long cz, zend_long cy) -> double {
+		return samples[static_cast<size_t>((cx * zCorners + cz) * yCorners + cy)];
+	};
 
 	const double xStep = 1.0 / static_cast<double>(xRate);
 	const double yStep = 1.0 / static_cast<double>(yRate);
