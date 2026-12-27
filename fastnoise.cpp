@@ -264,8 +264,11 @@ PHP_FUNCTION(fastnoise_simplex3d) {
 	}
 }
 
+#include "terrain.h"
+
 static const zend_function_entry fastnoise_functions[] = {
 	PHP_FE(fastnoise_simplex3d, arginfo_fastnoise_simplex3d)
+	PHP_FE(fastnoise_normal_terrain, arginfo_fastnoise_normal_terrain)
 	PHP_FE_END
 };
 
